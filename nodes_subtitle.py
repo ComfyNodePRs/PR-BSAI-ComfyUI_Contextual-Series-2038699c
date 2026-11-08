@@ -29,9 +29,13 @@ _DEFAULT_FONT = "msyh.ttc" if "msyh.ttc" in _AVAILABLE_FONTS else (_AVAILABLE_FO
 
 def _get_font_path(font_name):
     fonts_dir = os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts')
-    path = os.path.join(fonts_dir, font_name)
-    if os.path.exists(path):
-        return path
+    # Only a bare name from the list this node advertises is accepted: a
+    # workflow value must not be able to probe paths outside the Fonts folder.
+    name = str(font_name or "").strip()
+    if name and os.path.dirname(name) == "" and name in _AVAILABLE_FONTS:
+        path = os.path.join(fonts_dir, name)
+        if os.path.isfile(path):
+            return path
     for fb in ['msyh.ttc', 'simhei.ttf', 'simsun.ttc', 'arial.ttf']:
         fb_path = os.path.join(fonts_dir, fb)
         if os.path.exists(fb_path):

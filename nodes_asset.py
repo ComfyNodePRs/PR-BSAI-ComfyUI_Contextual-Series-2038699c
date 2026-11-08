@@ -58,6 +58,16 @@ def _resolve_directory(path):
     return path if os.path.isdir(path) else None
 
 
+def _unsafe_asset_text(value):
+    """Reject network-share, URL and traversal text before any filesystem call."""
+    text = str(value or "").strip()
+    if text[0:2] in ("\\\\", "//"):
+        return True
+    if "://" in text:
+        return True
+    return ".." in [p for p in text.replace("\\", "/").split("/")]
+
+
 def _confine_asset_path(path, kind):
     """Resolve an asset entry's path inside input/bsai_assets/<kind>/.
 
@@ -65,6 +75,8 @@ def _confine_asset_path(path, kind):
     must not be allowed to name an arbitrary host file (or a URL).
     """
     if not path or not isinstance(path, str):
+        return None
+    if _unsafe_asset_text(path):
         return None
     sub_real = os.path.realpath(
         os.path.join(folder_paths.get_input_directory(), "bsai_assets", kind)

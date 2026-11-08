@@ -6,6 +6,25 @@ from PIL import Image
 import folder_paths
 
 
+def _unsafe_path_text(value):
+    """True when a caller-supplied path string must be refused before I/O.
+
+    On Windows, resolving a network-share (UNC) value makes the machine
+    connect to that host and authenticate with the signed-in account, so such
+    values have to be rejected as text, before any realpath/isdir/exists call.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return False
+    if text[0:2] in ("\\\\", "//"):
+        return True
+    if "://" in text:
+        return True
+    if ".." in [p for p in text.replace("\\", "/").split("/")]:
+        return True
+    return False
+
+
 class BSAI_ContextualSeriesExtract:
     """
     Extract reference frames from a previously generated video to maintain
@@ -183,6 +202,12 @@ class BSAI_ContextualSeriesExtract:
         base_real = os.path.realpath(output_dir)
         # Containment: output_subdir must be relative and must not escape the
         # ComfyUI output directory (absolute paths and ".." are not allowed).
+        if _unsafe_path_text(output_subdir):
+            raise ValueError(
+                "output_subdir must be a plain folder name inside ComfyUI's "
+                "output directory (network shares, absolute paths and '..' "
+                "are not allowed)."
+            )
         save_dir = os.path.join(output_dir, output_subdir)
         save_real = os.path.realpath(save_dir)
         if os.path.commonpath([base_real, save_real]) != base_real:
@@ -194,6 +219,11 @@ class BSAI_ContextualSeriesExtract:
 
         for i in range(images.shape[0]):
             img_np = (images[i].cpu().numpy() * 255.0).astype(np.uint8)
+            if _unsafe_path_text(filename_prefix):
+                raise ValueError(
+                    "filename_prefix must be a plain name (network shares, "
+                    "absolute paths and '..' are not allowed)."
+                )
             path = os.path.join(save_real, f"{filename_prefix}_{i:05d}.png")
             if os.path.commonpath([save_real, os.path.realpath(path)]) != save_real:
                 raise ValueError(
@@ -217,13 +247,26 @@ class BSAI_ContextualSeriesLoad:
     @staticmethod
     def _resolve_directory(directory):
         # Confined read: only ComfyUI's output/input directories are allowed.
+        # The value is checked as text first, before any realpath/isdir call.
+        if _unsafe_path_text(directory):
+            raise ValueError(
+                "directory must be a name inside ComfyUI's output or input "
+                "directory (network shares, URLs and '..' are not allowed)."
+            )
         bases = [
             os.path.realpath(folder_paths.get_output_directory()),
             os.path.realpath(folder_paths.get_input_directory()),
         ]
+        bases_text = [os.path.normcase(os.path.normpath(b)) for b in bases]
         if os.path.isabs(directory):
+            text_dir = os.path.normcase(os.path.normpath(str(directory).strip()))
+            if not any(text_dir == b or text_dir.startswith(b + os.sep) for b in bases_text):
+                raise ValueError(
+                    "directory must be inside ComfyUI's output or input directory "
+                    "(absolute paths elsewhere are not allowed)."
+                )
             real = os.path.realpath(directory)
-            if any(os.path.commonpath([b, real]) == b for b in bases) and os.path.isdir(real):
+            if os.path.isdir(real):
                 return real
             raise ValueError(
                 "directory must be inside ComfyUI's output or input directory "
