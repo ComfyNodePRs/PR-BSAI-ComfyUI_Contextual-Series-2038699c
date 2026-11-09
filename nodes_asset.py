@@ -7,6 +7,7 @@ BSAI Asset Library System
 
 import os
 import re
+import ntpath
 import torch
 import numpy as np
 from PIL import Image
@@ -49,17 +50,55 @@ MAX_REF_AUDIOS = 3
 def _resolve_directory(path):
     if not path:
         return None
-    if os.path.isabs(path) and os.path.isdir(path):
-        return path
+    # Text checks first: a Windows network-share value must never reach isdir().
+    if _unsafe_asset_text(path):
+        return None
+    if _windows_rooted_text(path):
+        real = os.path.realpath(path)
+        for base_func in [folder_paths.get_input_directory, folder_paths.get_output_directory]:
+            base = os.path.realpath(base_func())
+            try:
+                if os.path.commonpath([base, real]) == base and os.path.isdir(real):
+                    return real
+            except ValueError:
+                continue
+        return None
     for base_func in [folder_paths.get_input_directory, folder_paths.get_output_directory]:
         full = os.path.join(base_func(), path)
         if os.path.isdir(full):
             return full
-    return path if os.path.isdir(path) else None
+    return None
+
+
+def _windows_rooted_text(value):
+    """True when Windows treats the text as rooted or as a network share.
+
+    ``\\\\host\\share``, ``\\host\\share``, ``C:\\x`` and ``C:x`` are all rooted
+    for Windows; rejecting them as text keeps realpath()/isdir() from making
+    the host connect to the share with the signed-in account's credentials.
+    """
+    text = str(value or "").strip().replace("/", "\\")
+    if not text:
+        return False
+    drive, _tail = ntpath.splitdrive(text)
+    return bool(drive) or text.startswith("\\")
 
 
 def _unsafe_asset_text(value):
     """Reject network-share, URL and traversal text before any filesystem call."""
+    text = str(value or "").strip()
+    if text[0:2] in ("\\\\", "//"):
+        return True
+    if "://" in text:
+        return True
+    if _windows_rooted_text(text):
+        return True
+    return ".." in [p for p in text.replace("\\", "/").split("/")]
+
+
+def _unsafe_share_or_traversal(value):
+    """Share-URL / traversal checks only; rooted text is handled by the caller
+    (an absolute value is fine when its text already sits under the folder)."""
     text = str(value or "").strip()
     if text[0:2] in ("\\\\", "//"):
         return True
@@ -72,16 +111,25 @@ def _confine_asset_path(path, kind):
     """Resolve an asset entry's path inside input/bsai_assets/<kind>/.
 
     asset_library can also arrive as a node input through /prompt, so an entry
-    must not be allowed to name an arbitrary host file (or a URL).
+    must not be allowed to name an arbitrary host file (or a URL). Absolute
+    values are accepted only when their normalized text already sits under the
+    asset subfolder, and a Windows network-share value is refused as text
+    before the first realpath()/exists() call releases the credentials.
     """
     if not path or not isinstance(path, str):
         return None
-    if _unsafe_asset_text(path):
+    if _unsafe_share_or_traversal(path):
         return None
-    sub_real = os.path.realpath(
-        os.path.join(folder_paths.get_input_directory(), "bsai_assets", kind)
-    )
-    candidate = os.path.realpath(path if os.path.isabs(path) else os.path.join(sub_real, path))
+    sub_dir = os.path.join(folder_paths.get_input_directory(), "bsai_assets", kind)
+    sub_real = os.path.realpath(sub_dir)
+    sub_text = os.path.normcase(os.path.normpath(sub_dir))
+    if _windows_rooted_text(path):
+        text_norm = os.path.normcase(os.path.normpath(str(path).strip()))
+        if not (text_norm == sub_text or text_norm.startswith(sub_text + os.sep)):
+            return None
+        candidate = os.path.realpath(path)
+    else:
+        candidate = os.path.realpath(os.path.join(sub_real, path))
     try:
         if os.path.commonpath([sub_real, candidate]) != sub_real:
             return None
@@ -199,8 +247,12 @@ class BSAI_AssetLibraryInput:
 
         def _safe_path(subdir, fname):
             """Resolve fname under asset_base/subdir, rejecting absolute paths
-            and any '..' traversal that would escape the asset subdirectory."""
+            and any '..' traversal that would escape the asset subdirectory.
+            A Windows network-share value is refused as text first so no
+            realpath() call can make the host authenticate to that share."""
             if not fname or not isinstance(fname, str):
+                return None
+            if _unsafe_asset_text(fname) or _windows_rooted_text(fname):
                 return None
             if os.path.isabs(fname):
                 return None

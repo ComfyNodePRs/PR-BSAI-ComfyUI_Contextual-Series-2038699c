@@ -1,9 +1,26 @@
 import os
+import ntpath
 import torch
 import numpy as np
 from PIL import Image
 
 import folder_paths
+
+
+def _windows_rooted_text(value):
+    """True when Windows treats the text as rooted or as a network share.
+
+    ``\\host\\share`` (UNC), ``\\\\host\\share``, ``C:\\x`` and the
+    drive-relative ``C:x`` all count as rooted for Windows even where a POSIX
+    check would call them relative. Detecting this on the text keeps such a
+    value away from realpath()/isdir()/exists(), which is what makes Windows
+    connect to the host and authenticate with the signed-in account.
+    """
+    text = str(value or "").strip().replace("/", "\\")
+    if not text:
+        return False
+    drive, _tail = ntpath.splitdrive(text)
+    return bool(drive) or text.startswith("\\")
 
 
 def _unsafe_path_text(value):
@@ -20,9 +37,23 @@ def _unsafe_path_text(value):
         return True
     if "://" in text:
         return True
+    if _windows_rooted_text(text):
+        return True
     if ".." in [p for p in text.replace("\\", "/").split("/")]:
         return True
     return False
+
+
+def _unsafe_share_text(value):
+    """Path-text checks shared by both the relative and the absolute branch."""
+    text = str(value or "").strip()
+    if not text:
+        return False
+    if text[0:2] in ("\\\\", "//"):
+        return True
+    if "://" in text:
+        return True
+    return ".." in [p for p in text.replace("\\", "/").split("/")]
 
 
 class BSAI_ContextualSeriesExtract:
@@ -217,13 +248,15 @@ class BSAI_ContextualSeriesExtract:
             )
         os.makedirs(save_dir, exist_ok=True)
 
+        # Validate the prefix once, before any frame is written or resolved.
+        if _unsafe_path_text(filename_prefix):
+            raise ValueError(
+                "filename_prefix must be a plain name (network shares, "
+                "absolute paths and '..' are not allowed)."
+            )
+
         for i in range(images.shape[0]):
             img_np = (images[i].cpu().numpy() * 255.0).astype(np.uint8)
-            if _unsafe_path_text(filename_prefix):
-                raise ValueError(
-                    "filename_prefix must be a plain name (network shares, "
-                    "absolute paths and '..' are not allowed)."
-                )
             path = os.path.join(save_real, f"{filename_prefix}_{i:05d}.png")
             if os.path.commonpath([save_real, os.path.realpath(path)]) != save_real:
                 raise ValueError(
@@ -247,8 +280,13 @@ class BSAI_ContextualSeriesLoad:
     @staticmethod
     def _resolve_directory(directory):
         # Confined read: only ComfyUI's output/input directories are allowed.
-        # The value is checked as text first, before any realpath/isdir call.
-        if _unsafe_path_text(directory):
+        # Every check below runs on the raw text, before any realpath/isdir
+        # call: a Windows network-share value would otherwise make the host
+        # connect to that machine with the signed-in account's credentials.
+        directory = str(directory or "").strip()
+        if not directory:
+            raise ValueError("Directory path is required.")
+        if _unsafe_share_text(directory):
             raise ValueError(
                 "directory must be a name inside ComfyUI's output or input "
                 "directory (network shares, URLs and '..' are not allowed)."
@@ -258,19 +296,21 @@ class BSAI_ContextualSeriesLoad:
             os.path.realpath(folder_paths.get_input_directory()),
         ]
         bases_text = [os.path.normcase(os.path.normpath(b)) for b in bases]
-        if os.path.isabs(directory):
-            text_dir = os.path.normcase(os.path.normpath(str(directory).strip()))
+        if _windows_rooted_text(directory):
+            # Absolute (or drive-relative) text: accept only when the text
+            # itself already sits under one of the allowed roots.
+            text_dir = os.path.normcase(os.path.normpath(directory))
             if not any(text_dir == b or text_dir.startswith(b + os.sep) for b in bases_text):
                 raise ValueError(
                     "directory must be inside ComfyUI's output or input directory "
-                    "(absolute paths elsewhere are not allowed)."
+                    "(absolute paths elsewhere and network shares are not allowed)."
                 )
             real = os.path.realpath(directory)
             if os.path.isdir(real):
                 return real
             raise ValueError(
                 "directory must be inside ComfyUI's output or input directory "
-                "(absolute paths elsewhere are not allowed)."
+                "(absolute paths elsewhere and network shares are not allowed)."
             )
         for b in bases:
             cand = os.path.join(b, directory)
