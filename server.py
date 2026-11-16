@@ -105,7 +105,7 @@ def _make_thumbnail(path, size=80):
 
 
 if _HAS_SERVER:
-    @PromptServer.instance.routes.post("/bsai/upload_asset")
+    @PromptServer.instance.routes.post("/bsai/contextual/upload_asset")
     async def upload_asset(request):
         asset_type = request.query.get('type', 'images')
         if asset_type not in _ASSET_TYPE_WHITELIST:
@@ -142,7 +142,7 @@ if _HAS_SERVER:
 
         return web.json_response({"error": "No file field found"}, status=400)
 
-    @PromptServer.instance.routes.get("/bsai/asset_file")
+    @PromptServer.instance.routes.get("/bsai/contextual/asset_file")
     async def serve_asset_file(request):
         """Serve raw asset files directly — browser does thumbnailing via CSS, no PIL needed."""
         asset_type = request.query.get('type', 'images')
@@ -159,7 +159,7 @@ if _HAS_SERVER:
         # so a file in the asset folder can never be treated as a page.
         return web.FileResponse(filepath, headers={"X-Content-Type-Options": "nosniff"})
 
-    @PromptServer.instance.routes.get("/bsai/video_frame")
+    @PromptServer.instance.routes.get("/bsai/contextual/video_frame")
     async def serve_video_frame(request):
         """Extract first frame from a video and serve as JPEG — for thumbnail display."""
         filename = os.path.basename(request.query.get('filename', ''))
@@ -181,7 +181,7 @@ if _HAS_SERVER:
                 print(f"[BSAI AssetServer] Video frame extraction failed: {e}")
         return web.json_response({"error": "Failed to extract frame"}, status=500)
 
-    @PromptServer.instance.routes.post("/bsai/replace_asset")
+    @PromptServer.instance.routes.post("/bsai/contextual/replace_asset")
     async def replace_asset(request):
         asset_type = request.query.get('type', 'images')
         old_filename = request.query.get('old_filename', '')
@@ -228,7 +228,7 @@ if _HAS_SERVER:
 
         return web.json_response({"error": "No file field found"}, status=400)
 
-    @PromptServer.instance.routes.get("/bsai/asset_thumbnail")
+    @PromptServer.instance.routes.get("/bsai/contextual/asset_thumbnail")
     async def get_asset_thumbnail(request):
         filename = os.path.basename(request.query.get('filename', ''))
         asset_type = request.query.get('type', 'images')
@@ -246,7 +246,7 @@ if _HAS_SERVER:
         thumb = _make_thumbnail(filepath)
         return web.json_response({"thumbnail": thumb})
 
-    @PromptServer.instance.routes.get("/bsai/list_all_assets")
+    @PromptServer.instance.routes.get("/bsai/contextual/list_all_assets")
     async def list_all_assets(request):
         """Return all assets from default bsai_assets directories with thumbnails.
         Uses asset_order.json manifest for correct ordering (matches Asset Library UI)."""
@@ -288,7 +288,7 @@ if _HAS_SERVER:
                 result[key].append(entry)
         return web.json_response(result)
 
-    @PromptServer.instance.routes.post("/bsai/save_asset_order")
+    @PromptServer.instance.routes.post("/bsai/contextual/save_asset_order")
     async def save_asset_order(request):
         """Save the current asset order from Asset Library widget values."""
         try:
@@ -304,7 +304,7 @@ if _HAS_SERVER:
             return web.json_response({"error": str(e)}, status=500)
         return web.json_response({"ok": True})
 
-    @PromptServer.instance.routes.post("/bsai/remove_all_assets")
+    @PromptServer.instance.routes.post("/bsai/contextual/remove_all_assets")
     async def remove_all_assets(request):
         """Delete all files of a given asset type from disk.
         Returns per-file failures (e.g. locked by another process) and also
@@ -352,7 +352,7 @@ if _HAS_SERVER:
             "failed": failed,
         })
 
-    @PromptServer.instance.routes.get("/bsai/list_fonts")
+    @PromptServer.instance.routes.get("/bsai/contextual/list_fonts")
     async def list_fonts(request):
         """List system fonts from Windows Fonts folder."""
         fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")

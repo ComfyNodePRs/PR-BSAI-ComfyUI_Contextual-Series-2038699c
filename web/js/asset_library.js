@@ -335,7 +335,7 @@ async function uploadAndAdd(file, sec, node, sectionEl) {
     formData.append("file", file);
 
     try {
-        var resp = await fetch("/bsai/upload_asset?type=" + sec.id, {
+        var resp = await fetch("/bsai/contextual/upload_asset?type=" + sec.id, {
             method: "POST",
             body: formData,
         });
@@ -376,7 +376,7 @@ async function replaceAsset(sec, node, sectionEl, wrap) {
         formData.append("file", file);
 
         try {
-            var resp = await fetch("/bsai/replace_asset?type=" + sec.id + "&old_filename=" + encodeURIComponent(oldFilename), {
+            var resp = await fetch("/bsai/contextual/replace_asset?type=" + sec.id + "&old_filename=" + encodeURIComponent(oldFilename), {
                 method: "POST",
                 body: formData,
             });
@@ -392,13 +392,13 @@ async function replaceAsset(sec, node, sectionEl, wrap) {
             thumbEl.innerHTML = "";
             if (sec.id === "images") {
                 var img = document.createElement("img");
-                img.src = "/bsai/asset_file?type=images&filename=" + encodeURIComponent(result.filename);
+                img.src = "/bsai/contextual/asset_file?type=images&filename=" + encodeURIComponent(result.filename);
                 img.style.cssText = "width:100%;height:100%;object-fit:cover;";
                 img.loading = "lazy";
                 thumbEl.appendChild(img);
             } else if (sec.id === "videos") {
                 var img = document.createElement("img");
-                img.src = "/bsai/video_frame?filename=" + encodeURIComponent(result.filename);
+                img.src = "/bsai/contextual/video_frame?filename=" + encodeURIComponent(result.filename);
                 img.style.cssText = "width:100%;height:100%;object-fit:cover;";
                 img.loading = "lazy";
                 thumbEl.appendChild(img);
@@ -543,7 +543,7 @@ function addThumbnail(sec, node, sectionEl, filename, thumbnail, displayName) {
 
     if (sec.id === "images") {
         var img = document.createElement("img");
-        img.src = "/bsai/asset_file?type=images&filename=" + encodeURIComponent(filename);
+        img.src = "/bsai/contextual/asset_file?type=images&filename=" + encodeURIComponent(filename);
         img.style.cssText = "width:100%;height:100%;object-fit:cover;";
         img.loading = "lazy";
         img.onerror = function() {
@@ -560,7 +560,7 @@ function addThumbnail(sec, node, sectionEl, filename, thumbnail, displayName) {
         thumb.appendChild(img);
     } else if (sec.id === "videos") {
         var img = document.createElement("img");
-        img.src = "/bsai/video_frame?filename=" + encodeURIComponent(filename);
+        img.src = "/bsai/contextual/video_frame?filename=" + encodeURIComponent(filename);
         img.style.cssText = "width:100%;height:100%;object-fit:cover;";
         img.loading = "lazy";
         img.onerror = function() {
@@ -684,7 +684,7 @@ async function removeAllInSection(sec, node, sectionEl) {
     // user instead of leaving deleted assets on disk to "come back".
     var assetType = sec.id;
     try {
-        var resp = await fetch("/bsai/remove_all_assets", {
+        var resp = await fetch("/bsai/contextual/remove_all_assets", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ asset_type: assetType }),
@@ -743,7 +743,7 @@ function saveManifestAndNotify(node) {
         manifest[key] = files;
     });
 
-    fetch("/bsai/save_asset_order", {
+    fetch("/bsai/contextual/save_asset_order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(manifest),
@@ -778,7 +778,7 @@ function loadExistingFiles(node, container) {
 
 async function fetchThumbnail(sec, filename, thumbEl) {
     try {
-        var resp = await fetch("/bsai/asset_thumbnail?filename=" + encodeURIComponent(filename) + "&type=" + sec.id);
+        var resp = await fetch("/bsai/contextual/asset_thumbnail?filename=" + encodeURIComponent(filename) + "&type=" + sec.id);
         var result = await resp.json();
         var ph = thumbEl.querySelector(".bsai-thumb-ph");
         if (ph) {

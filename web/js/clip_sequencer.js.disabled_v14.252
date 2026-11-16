@@ -221,7 +221,7 @@ async function fetchAssetLibrary() {
         return _assetCache;
     }
     try {
-        var resp = await fetch("/bsai/list_all_assets");
+        var resp = await fetch("/bsai/contextual/list_all_assets");
         var data = await resp.json();
         _assetCache = data;
         _assetCacheTime = now;
